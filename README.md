@@ -1,141 +1,101 @@
-Drug Supply Ledger & Merkle Tree Verification
-This repository contains the smart contract code, Merkle tree proof generation scripts, and documentation for our Drug Supply Ledger project. The contract allows manufacturers to register drug batches with an on-chain Merkle root, verify individual drug unit serial numbers, manage authorized participants, transfer custody across the supply chain, and execute batch recalls.
+# Drug Supply Ledger & Merkle Tree Verification
 
-📁 Repository Structure
-DrugSupplyChain.sol — The main Solidity smart contract handling batch registration, custody transfers, recalls, and Merkle proof verification (serialsMerkleRoot & participantsMerkleRoot).
+This repository contains the smart contract code, Merkle tree proof generation scripts, and documentation for our **Drug Supply Ledger** project. Manufacturers can register drug batches with an on-chain Merkle root, verify individual drug unit serial numbers, authorize supply-chain participants, transfer batch custody, and trigger batch recalls.
 
-generateProof.mjs — Node.js script that computes keccak256 leaf hashes, sorted-pair parent hashes (a < b), the Merkle root, and sample proof arrays for testing.
+---
 
-package.json & package-lock.json — Node.js dependency files (requires ethers).
+## Repository Structure
 
-drug_supply_chain_documentation.md — Extended project notes and documentation.
+| File / Folder | Purpose |
+| :--- | :--- |
+| `DrugSupplyChain.sol` | Solidity smart contract for batch registration, custody transfers, recalls, and Merkle proof verification (`serialsMerkleRoot` & `participantsMerkleRoot`) |
+| `generateProof.mjs` | Node.js script that computes `keccak256` leaf hashes, sorted-pair parent hashes (`a < b`), the Merkle root, and sample proof arrays |
+| `package.json` & `package-lock.json` | Node.js dependency configuration (includes `ethers`) |
+| `drug_supply_chain_documentation.md` | Additional project documentation and notes |
+| `screenshots/` | Reference screenshots from testing |
 
-screenshots/ — Verification screenshots from testing sessions.
+---
 
-🚀 Quick Start Guide
-Prerequisites
-Node.js (v18 or newer installed locally)
+## Prerequisites
 
-Web Browser with access to Remix IDE
+* **Node.js** (`v18` or newer) installed locally
+* **Browser** with access to [Remix IDE](https://remix.ethereum.org)
 
-Step 1: Clone the Repository & Install Dependencies
-Open your terminal or command prompt and run:
+---
 
-Bash
-# Clone the repository
+## Step 1: Clone the Repository & Install Dependencies
+
+```bash
 git clone <YOUR-GITHUB-REPOSITORY-URL>
 cd <REPOSITORY-FOLDER-NAME>
-
-# Install required Node packages (ethers)
 npm install
-Step 2: Generate the Merkle Root & Proof Off-Chain
-Run the proof generator script in your terminal:
+```
 
-Bash
+---
+
+## Step 2: Generate the Merkle Root & Proof Off-Chain
+
+Run the proof generator script:
+
+```bash
 node generateProof.mjs
-Expected Terminal Output:
+```
 
-Plaintext
+Example output:
+
+```text
 BATCH NUMBER: BATCH-101
-MERKLE ROOT: 0x... (32-byte hash)
+MERKLE ROOT: 0x...
 PROOF FOR SN-002: ["0x...","0x..."]
-📌 Important: Keep your terminal open or copy down both the MERKLE ROOT string and the PROOF FOR SN-002 array (including quotes and square brackets).
+```
 
-🧪 Testing the Smart Contract in Remix
-1. Load & Compile the Contract
-Go to remix.ethereum.org.
+> **Note:** Copy both the **MERKLE ROOT** (`0x...`) and the **PROOF FOR SN-002** array (`["0x...","0x..."]`, including quotes and square brackets with no spaces).
 
-Create a new file in the File Explorer named DrugSupplyChain.sol and paste the code from this repository.
+---
 
-Open the Solidity Compiler tab (left sidebar), select compiler version 0.8.20 (or newer), and click Compile DrugSupplyChain.sol. Ensure a green check mark appears.
+## Step 3: Compile & Deploy in Remix
 
-2. Deploy the Contract
-Go to the Deploy & Run Transactions tab.
+1. Open [remix.ethereum.org](https://remix.ethereum.org).
+2. In the **File Explorer**, create `DrugSupplyChain.sol` and paste the contract code from this repository.
+3. Open the **Solidity Compiler** tab, choose compiler version **`0.8.20`** or newer, and click **Compile DrugSupplyChain.sol** (wait for the green check mark).
+4. Open **Deploy & Run Transactions**, keep **Environment** on **Remix VM**, select **Account 1** (`0x5B38...eddC4`) as the **manufacturer**, select `DrugSupplyChain`, and click **Deploy**.
 
-Set Environment to Remix VM.
+---
 
-Under ACCOUNT, select Account 1 (0x5B38...eddC4). This account will act as the Manufacturer.
+## Step 4: Test the Contract Workflow
 
-Select DrugSupplyChain in the Contract dropdown and click Deploy.
+### A. Register a Batch with the Merkle Root
+Expand your deployed contract under **Deployed Contracts**, open `registerDrug`, enter:
+* `_drugName`: `"Paracetamol 500mg"`
+* `_batchNumber`: `"BATCH-101"`
+* `_quantity`: `4`
+* `_expiryDate`: `1800000000`
+* `_serialsMerkleRoot`: Paste the **MERKLE ROOT** from Step 2
 
-3. Step-by-Step Test Workflow
-A. Register a Drug Batch with the Merkle Root
-Expand your deployed contract under Deployed Contracts, open registerDrug, and fill in:
+Click **transact**, then call `getDrug` with `"BATCH-101"` to confirm `exists: true`, `currentHolder` = Account 1, and your saved `serialsMerkleRoot`.
 
-_drugName: "Paracetamol 500mg"
+### B. Verify Serial Numbers (`verifyBatchSerial`)
+* **Valid serial:** Call `verifyBatchSerial` with `"BATCH-101"`, `"SN-002"`, and the **PROOF FOR SN-002** array $\rightarrow$ returns **`true`**.
+* **Invalid serial:** Call `verifyBatchSerial` with `"BATCH-101"`, `"SN-999"`, and the same proof $\rightarrow$ returns **`false`**.
 
-_batchNumber: "BATCH-101"
+### C. Authorize a Participant & Transfer Custody
+1. Copy **Account 2's** address (`0xAb84...5cb2`) from the **ACCOUNT** dropdown.
+2. Switch **ACCOUNT** back to **Account 1** (manufacturer).
+3. Call `authorizeParticipant` with Account 2's address.
+4. Call `transferDrug` with:
+   * `_batchNumber`: `"BATCH-101"`
+   * `_recipient`: Account 2's address
+   * `_recipientProof`: `[]`
+5. Call `getDrug("BATCH-101")` (`currentHolder` is now Account 2) and `getDrugHistory("BATCH-101")` (returns `[Account 1, Account 2]`).
 
-_quantity: 4
+### D. Test Recall & Access Control
+1. As **Account 1**, call `recallDrug("BATCH-101")`, then call `isDrugRecalled("BATCH-101")` $\rightarrow$ returns **`true`**.
+2. Try calling `transferDrug` again for `"BATCH-101"` $\rightarrow$ reverts with `"Drug has been recalled"`.
+3. Switch to **Account 2** and try calling `recallDrug("BATCH-101")` $\rightarrow$ reverts with `"Only manufacturer"`.
 
-_expiryDate: 1800000000 (Future Unix timestamp)
+---
 
-_serialsMerkleRoot: Paste the MERKLE ROOT (0x...) generated from Step 2.
+## Technical Notes
 
-Click transact. Calling getDrug with "BATCH-101" will now show exists: true, currentHolder: Account 1, and your saved serialsMerkleRoot.
-
-B. Verify Drug Unit Serials (verifyBatchSerial)
-Open verifyBatchSerial (blue button) and test the following:
-
-Valid Serial Test:
-
-_batchNumber: "BATCH-101"
-
-_serialNumber: "SN-002"
-
-_proof: Paste the exact PROOF FOR SN-002 array (e.g., ["0x123...","0x456..."]).
-
-Result: Returns true ✅
-
-Fake Serial Test:
-
-Change _serialNumber to "SN-999" keeping the same proof.
-
-Result: Returns false ❌
-
-C. Authorize a Distributor & Transfer Custody
-Copy Account 2's address (0xAb84...5cb2) from the Remix ACCOUNT dropdown.
-
-Switch the ACCOUNT dropdown back to Account 1 (Manufacturer).
-
-Open authorizeParticipant, paste Account 2's address into _participant, and click transact.
-
-Open transferDrug and fill in:
-
-_batchNumber: "BATCH-101"
-
-_recipient: Paste Account 2's address.
-
-_recipientProof: [] (Empty array, since Account 2 was authorized directly).
-
-Click transact.
-
-Verify State:
-
-Call getDrug("BATCH-101") 
-→
-→ currentHolder is now Account 2.
-
-Call getDrugHistory("BATCH-101") 
-→
-→ Returns [Account 1, Account 2].
-
-D. Test Drug Recall Enforcement
-As Account 1 (Manufacturer), call recallDrug("BATCH-101").
-
-Call isDrugRecalled("BATCH-101") 
-→
-→ Returns true.
-
-Attempt to call transferDrug again for "BATCH-101".
-
-Result: Transaction reverts with error "Drug has been recalled" 🛑.
-
-Switch to Account 2 and attempt to call recallDrug("BATCH-101").
-
-Result: Transaction reverts with error "Only manufacturer" 🛑.
-
-🛠️ Key Technical Details
-Merkle Tree Construction: Uses keccak256 hashing with sorted child ordering (a < b ? hash(a, b) : hash(b, a)), matching OpenZeppelin standard practices to prevent left/right ordering ambiguities in proofs.
-
-On-Chain Efficiency: Instead of storing thousands of unit serial numbers in expensive Solidity mappings, only a single 32-byte bytes32 Merkle root is kept in contract storage per batch.
+* **Sorted Pair Hashing:** Child hashes are ordered lexicographically (`a < b ? keccak256(a, b) : keccak256(b, a)`), matching OpenZeppelin's convention so proofs do not require left/right direction flags.
+* **Storage Efficiency:** Instead of storing every unit serial number on-chain, each batch stores a single 32-byte `serialsMerkleRoot` while full lists stay off-chain.
